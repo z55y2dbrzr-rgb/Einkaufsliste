@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Einkauf">
+<title>Einkaufsliste</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html5-qrcode/2.3.8/html5-qrcode.min.js"></script>
+<style>
+:root{color-scheme:light dark;--bg:#eef3ee;--card:#fff;--ink:#14261b;--mute:#5c6e62;--acc:#1f5c3a;--on:#fff}
+@media(prefers-color-scheme:dark){:root{--bg:#0f1a13;--card:#1a2a20;--ink:#e8f1ea;--mute:#9bb0a2;--acc:#7fcf9c;--on:#0f1a13}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px -apple-system,system-ui,sans-serif;padding:env(safe-area-inset-top) 14px calc(30px + env(safe-area-inset-bottom));max-width:560px;margin:auto}
+h1{font:800 32px ui-rounded,-apple-system,sans-serif;margin:20px 0 14px}
+form{display:flex;gap:8px}
+input[type=text]{flex:1;min-width:0;padding:13px;border:2px solid var(--acc);border-radius:12px;background:var(--card);color:var(--ink);font-size:16px}
+button{border:0;border-radius:12px;padding:12px 14px;background:var(--acc);color:var(--on);font:600 16px inherit;font-family:inherit}
+#scan{width:100%;margin-top:8px}
+ul{list-style:none;padding:0;margin:14px 0}
+li{display:flex;gap:10px;align-items:center;background:var(--card);border-radius:14px;padding:8px;margin-bottom:8px}
+li input{width:28px;height:28px;accent-color:var(--acc);flex:none}
+.pic{width:68px;height:68px;flex:none;border-radius:10px;background:#fff;object-fit:contain;display:grid;place-items:center;color:#555;font-size:12px;text-align:center;overflow:hidden}
+.name{flex:1;min-width:0;overflow-wrap:anywhere}
+.done .name{text-decoration:line-through;color:var(--mute)}
+.done .pic{opacity:.4}
+.kcal{display:inline-block;margin-top:5px;padding:2px 9px;border-radius:99px;font-size:13px;font-weight:700;color:#fff}
+.g{background:#1e7d32}.y{background:#ffcc00;color:#231c00}.r{background:#c62828}
+.x{background:none;color:var(--mute);font-size:22px;padding:6px}
+.opt{width:100%;display:flex;gap:10px;align-items:center;background:var(--card);color:var(--ink);margin-bottom:6px;text-align:left}
+#reader{margin-top:10px}
+p{color:var(--mute);font-size:14px}
+</style>
+</head>
+<body>
+<h1>Einkaufsliste</h1>
+<form id="f"><input type="text" id="q" placeholder="Was brauchst du?" autocomplete="off"><button>Suchen</button></form>
+<button id="scan">Barcode scannen</button>
+<div id="reader"></div>
+<div id="res"></div>
+<ul id="list"></ul>
+<button id="clear">Abgehakte löschen</button>
+<p>Kalorien je 100 g oder 100 ml: grün bis 100, gelb bis 250, rot darüber. Daten und Bilder: Open Food Facts und Wikipedia.</p>
+<script>
+const $=id=>document.getElementById(id);
+const FRESH={apfel:52,banane:89,birne:57,orange:47,erdbeere:32,weintraube:69,tomate:18,gurke:15,paprika:31,karotte:41,kartoffel:77,zwiebel:40,brokkoli:34,salat:15,avocado:160,zitrone:29,champignon:22,ei:155,brot:250,reis:360,butter:741,milch:64};
+let items=[];
+try{items=JSON.parse(localStorage.getItem('einkauf'))||[]}catch(e){}
+const save=()=>{try{localStorage.setItem('einkauf',JSON.stringify(items))}catch(e){}};
+function el(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e}
+function pic(src){if(!src)return el('span','pic','Foto wählen');const i=el('img','pic');i.src=src;i.alt='';return i}
+function badge(k){return k==null?null:el('span','kcal '+(k<=100?'g':k<=250?'y':'r'),Math.round(k)+' kcal')}
+function info(p){const d=el('span','name');d.append(el('div','',p.name));const b=badge(p.kcal);if(b)d.append(b);return d}
+function render(){
+  $('list').replaceChildren(...[...items].sort((a,b)=>a.done-b.done).map(p=>{
+    const li=el('li',p.done?'done':''),c=el('input'),x=el('button','x','×'),lab=el('label'),file=el('input');
+    c.type='checkbox';c.checked=p.done;c.onchange=()=>{p.done=c.checked;save();render()};
+    file.type='file';file.accept='image/*';file.hidden=true;file.onchange=()=>photo(file.files[0],p);
+    lab.append(pic(p.img),file);
+    x.setAttribute('aria-label','Löschen');x.onclick=()=>{items=items.filter(i=>i!==p);save();render()};
+    li.append(c,lab,info(p),x);return li;
+  }));
+  if(!items.length)$('list').append(el('p','','Noch nichts auf der Liste. Such ein Produkt oder scanne einen Barcode.'));
+}
+function photo(file,p){
+  if(!file)return;const i=new Image();
+  i.onload=()=>{const c=el('canvas'),s=200/Math.max(i.width,i.height);c.width=i.width*s;c.height=i.height*s;c.getContext('2d').drawImage(i,0,0,c.width,c.height);p.img=c.toDataURL('image/jpeg',.7);URL.revokeObjectURL(i.src);save();render()};
+  i.src=URL.createObjectURL(file);
+}
+function add(p){items.unshift({name:p.name,img:p.img,kcal:p.kcal,done:false});save();render();$('res').replaceChildren();$('q').value=''}
+const off=p=>({name:[p.product_name_de||p.product_name||'Unbekannt',p.brands].filter(Boolean).join(', '),img:p.image_front_small_url,kcal:p.nutriments?.['energy-kcal_100g']});
+const get=async u=>{const r=await fetch(u);if(!r.ok)throw r.status;return r.json()};
+function option(p){const b=el('button','opt');b.append(pic(p.img),info(p));b.onclick=()=>add(p);$('res').append(b)}
+$('f').onsubmit=async e=>{
+  e.preventDefault();const q=$('q').value.trim();if(!q)return;
+  $('res').replaceChildren(el('p','','Suche läuft …'));
+  const key=q.toLowerCase(),fresh=FRESH[key]??FRESH[key.replace(/n$/,'')];
+  const [wiki,shop]=await Promise.allSettled([
+    get('https://de.wikipedia.org/api/rest_v1/page/summary/'+encodeURIComponent(q[0].toUpperCase()+q.slice(1))),
+    get('https://de.openfoodfacts.org/cgi/search.pl?search_simple=1&action=process&json=1&page_size=6&search_terms='+encodeURIComponent(q))]);
+  $('res').replaceChildren();
+  option({name:q,img:wiki.value?.thumbnail?.source,kcal:fresh});
+  (shop.value?.products||[]).map(off).forEach(option);
+  if(shop.status==='rejected')$('res').append(el('p','','Markenprodukte gerade nicht erreichbar. Versuch es in einer Minute noch einmal.'));
+};
+let scanner;
+async function stop(){const s=scanner;scanner=null;try{await s.stop();s.clear()}catch(e){}$('scan').textContent='Barcode scannen'}
+$('scan').onclick=async()=>{
+  if(scanner)return stop();
+  try{
+    scanner=new Html5Qrcode('reader');$('scan').textContent='Scanner schließen';
+    await scanner.start({facingMode:'environment'},{fps:10,qrbox:{width:260,height:140}},async code=>{
+      if(!scanner)return;await stop();
+      try{const d=await get('https://world.openfoodfacts.org/api/v2/product/'+encodeURIComponent(code)+'.json');
+        if(!d.product)throw 0;add(off(d.product))}
+      catch(e){$('res').replaceChildren(el('p','','Kein Produkt zu '+code+' gefunden. Gib den Namen oben ein.'))}
+    });
+  }catch(e){await stop();$('res').replaceChildren(el('p','','Kamera nicht verfügbar. Öffne die App über https und erlaube den Kamerazugriff.'))}
+};
+$('clear').onclick=()=>{items=items.filter(i=>!i.done);save();render()};
+render();
+</script>
+</body>
+</html>
